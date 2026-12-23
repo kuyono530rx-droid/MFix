@@ -50,3 +50,6 @@ htmlcov/
 *.db
 credentials*.json
 secrets*.json
+
+# Local simulation benchmark reports
+benchmark-results/
