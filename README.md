@@ -171,3 +171,44 @@ controller.submit("aim", Rect(x1, y1, x2, y2))   # or Aimer.aim(rect) -> AimResu
 | Junqian Li | [@lijunqian0818-ai](https://github.com/lijunqian0818-ai) |
 | Congyi Jiang | [@clucasjiang](https://github.com/clucasjiang) |
 | Mingyuan Zhang | [@ericissleeping](https://github.com/ericissleeping) |
+
+## Simulation benchmark
+
+Run the existing calibration and aiming pipeline without a camera, ESP32, or API
+keys. Install the root `requirements.txt` first, then run from the repository root:
+
+```powershell
+python -m fixpoint.benchmark --targets 3 --output benchmark-results/quick
+python -m fixpoint.benchmark --seeds 1 7 42 --sizes 12 24 48 --targets 12 --firmware both --output benchmark-results/comparison
+python -m unittest tests.test_benchmark
+```
+
+Each seed / target size / firmware combination starts a fresh simulated rig and
+calibration. The second command runs 18 cases and can take many minutes:
+the simulator runs in real time. Use `--noise` (default 2.0) and `--latency`
+(default 0.09 seconds) to explore camera conditions. These are simulated results,
+not measurements of physical hardware.
+
+The new output directory contains:
+
+- `targets.csv`: one row per requested target, including its box, status,
+  elapsed seconds, detected distance from the target center in pixels, correction
+  and blink counts, calibration time/RMS, seed and simulator settings.
+- `summary.csv`: one row per case, with every outcome count, VALID rate,
+  median and nearest-rank p95 time for VALID outcomes, mean detected error,
+  number of detected errors, and mean correction count.
+
+Only camera-confirmed `valid` outcomes count as success. `predicted` is reported
+separately. Missing detections and unavailable metrics are blank CSV cells, not
+zero errors. Mean error includes all outcomes with a detection; it is distance
+to the box center, not distance outside the box. Timing excludes calibration.
+Calibration failures produce `calibration_failed` rows for all requested targets
+and exit code 1; unexpected errors also return 1, preserving completed cases.
+Ordinary aiming failures are measured outcomes and do not change the exit code.
+
+Targets are sampled on visible surfaces, excluding holes and saturated glare;
+this is a visible-target benchmark, not a stress test of invisible components.
+The seed fixes the scene and target sampling. Real-time camera scheduling means
+timings and outcomes are not bit-for-bit reproducible. Each case retains the
+existing aimer's learned offset between targets. Existing output directories are
+refused to protect earlier experiments; choose a new directory for each run.

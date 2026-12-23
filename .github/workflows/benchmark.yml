@@ -1,0 +1,58 @@
+name: Simulation benchmark
+on:
+  push:
+    paths:
+      - "fixpoint/**"
+      - "tests/**"
+      - "requirements.txt"
+      - ".github/workflows/benchmark.yml"
+  pull_request:
+    paths:
+      - "fixpoint/**"
+      - "tests/**"
+      - "requirements.txt"
+      - ".github/workflows/benchmark.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Unit and reporting tests
+        run: python -m unittest tests.test_units tests.test_benchmark -v
+      - name: Existing end-to-end regression
+        run: python -m unittest tests.test_end_to_end -v
+      - name: Benchmark smoke test
+        run: python -m fixpoint.benchmark --targets 3 --output benchmark-results/ci
+      - name: Verify exported simulation results
+        run: |
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+          root = Path("benchmark-results/ci")
+          with (root / "targets.csv").open(newline="") as stream:
+              targets = list(csv.DictReader(stream))
+          with (root / "summary.csv").open(newline="") as stream:
+              summary = list(csv.DictReader(stream))
+          assert len(targets) == 3 and len(summary) == 1
+          assert int(summary[0]["targets"]) == 3
+          assert int(summary[0]["calibration_failed"]) == 0
+          assert all(row["status"] in {"valid", "predicted", "lost", "failed", "unreachable", "cancelled"} for row in targets)
+          PY
+      - name: Save benchmark CSV files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulation-benchmark-results
+          path: benchmark-results/ci/*.csv
+          if-no-files-found: ignore
